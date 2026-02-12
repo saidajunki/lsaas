@@ -1,0 +1,176 @@
+# LSaaS Meta Controller Operator - Kubernetes Deployment Manifests
+# Requirements: 1.1, 5.5, 6.1
+#
+# Includes:
+# - Namespace: lsaas-system
+# - ServiceAccount: lsaas-operator
+# - ClusterRole with least-privilege RBAC
+# - ClusterRoleBinding
+# - ConfigMap for operator configuration
+# - Deployment for the kopf operator
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: lsaas-system
+  labels:
+    app.kubernetes.io/name: lsaas
+    app.kubernetes.io/component: operator
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: lsaas-operator
+  namespace: lsaas-system
+  labels:
+    app.kubernetes.io/name: lsaas
+    app.kubernetes.io/component: operator
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: lsaas-operator
+  labels:
+    app.kubernetes.io/name: lsaas
+    app.kubernetes.io/component: operator
+rules:
+  # LSaaS custom resources (lsaas.io group)
+  - apiGroups: ["lsaas.io"]
+    resources:
+      - livingservices
+      - livingservices/status
+      - evolutionproposals
+      - evolutionproposals/status
+      - evolutionhistories
+      - evolutionhistories/status
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+  # Core resources managed by Body layer
+  - apiGroups: ["apps"]
+    resources:
+      - deployments
+      - deployments/scale
+    verbs: ["get", "list", "watch", "update", "patch"]
+  - apiGroups: ["autoscaling"]
+    resources:
+      - horizontalpodautoscalers
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+  - apiGroups: [""]
+    resources:
+      - configmaps
+    verbs: ["get", "list", "watch", "create", "update", "patch"]
+  - apiGroups: [""]
+    resources:
+      - pods
+    verbs: ["get", "list", "watch"]
+  # Kubernetes Events for control loop recording
+  - apiGroups: [""]
+    resources:
+      - events
+    verbs: ["get", "list", "watch", "create", "patch"]
+  # kopf requires access to its own coordination resources
+  - apiGroups: ["kopf.dev"]
+    resources:
+      - clusterkopfpeerings
+    verbs: ["list", "watch", "patch", "get"]
+  - apiGroups: [""]
+    resources:
+      - namespaces
+    verbs: ["list", "watch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: lsaas-operator
+  labels:
+    app.kubernetes.io/name: lsaas
+    app.kubernetes.io/component: operator
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: lsaas-operator
+subjects:
+  - kind: ServiceAccount
+    name: lsaas-operator
+    namespace: lsaas-system
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: lsaas-operator-config
+  namespace: lsaas-system
+  labels:
+    app.kubernetes.io/name: lsaas
+    app.kubernetes.io/component: operator
+data:
+  # LLM settings
+  LLM_PROVIDER: "openai"
+  LLM_MODEL: "gpt-4o-mini"
+  LLM_URL: "https://api.openai.com/v1/chat/completions"
+  BRAIN_COST_PER_CALL: "0.01"
+  # Prometheus settings
+  PROMETHEUS_URL: "http://prometheus.lsaas-system.svc:9090"
+  # OPA settings
+  OPA_URL: "http://opa.lsaas-system.svc:8181"
+  OPA_POLICY_PATH: "lsaas/evolution"
+  # Energy defaults
+  DEFAULT_ENERGY_BUDGET: "100.0"
+  DEFAULT_WARNING_THRESHOLD_PERCENT: "20.0"
+  # Reconcile interval (seconds)
+  RECONCILE_INTERVAL: "60"
+  # Log level
+  LOG_LEVEL: "INFO"
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: lsaas-operator
+  namespace: lsaas-system
+  labels:
+    app.kubernetes.io/name: lsaas
+    app.kubernetes.io/component: operator
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: lsaas
+      app.kubernetes.io/component: operator
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: lsaas
+        app.kubernetes.io/component: operator
+    spec:
+      serviceAccountName: lsaas-operator
+      containers:
+        - name: operator
+          image: lsaas-operator:latest
+          command: ["kopf", "run", "--standalone", "src/main.py"]
+          envFrom:
+            - configMapRef:
+                name: lsaas-operator-config
+          env:
+            - name: LLM_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: lsaas-secrets
+                  key: llm-api-key
+                  optional: true
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: 8080
+            initialDelaySeconds: 10
+            periodSeconds: 30
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: 8080
+            initialDelaySeconds: 5
+            periodSeconds: 10

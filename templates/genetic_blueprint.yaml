@@ -1,0 +1,54 @@
+# LSaaS Genetic Blueprint - デフォルト遺伝子テンプレート
+# 全 Living Service に共通する基本構造を定義する。
+#
+# テンプレート変数:
+#   ${SERVICE_NAME} - サービス名
+#   ${NAMESPACE}    - デプロイ先 namespace
+#   ${PORT}         - コンテナポート番号
+#
+# Requirements: 1.1, 1.2, 1.4
+
+version: v1
+
+# リソース制限
+resource_limits:
+  cpu_request: "100m"
+  cpu_limit: "500m"
+  memory_request: "128Mi"
+  memory_limit: "512Mi"
+
+# ヘルスチェックプローブ
+liveness_probe:
+  path: /health
+  port: ${PORT}
+  initial_delay_seconds: 10
+  period_seconds: 15
+
+readiness_probe:
+  path: /health
+  port: ${PORT}
+  initial_delay_seconds: 5
+  period_seconds: 10
+
+# セキュリティコンテキスト
+security_context:
+  run_as_non_root: true
+  read_only_root_filesystem: true
+  allow_privilege_escalation: false
+
+# 監視設定
+monitoring:
+  prometheus_scrape: true
+  prometheus_port: ${PORT}
+  prometheus_path: /metrics
+
+# デプロイ設定
+replicas: 1
+service_type: ClusterIP
+
+# ラベル
+labels:
+  managed-by: lsaas
+  part-of: living-service
+  app.kubernetes.io/name: ${SERVICE_NAME}
+  app.kubernetes.io/managed-by: lsaas

@@ -1,0 +1,148 @@
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  name: evolutionproposals.lsaas.io
+spec:
+  group: lsaas.io
+  versions:
+    - name: v1alpha1
+      served: true
+      storage: true
+      schema:
+        openAPIV3Schema:
+          type: object
+          description: "EvolutionProposal は Brain が生成する進化提案を表現するリソース。"
+          properties:
+            apiVersion:
+              type: string
+            kind:
+              type: string
+            metadata:
+              type: object
+            spec:
+              type: object
+              description: "進化提案の仕様"
+              required:
+                - livingServiceRef
+                - evolutionLevel
+                - changeType
+                - description
+              properties:
+                livingServiceRef:
+                  type: string
+                  description: "対象の LivingService リソース名"
+                evolutionLevel:
+                  type: integer
+                  description: "進化レベル（1: 自動許可, 2: 承認待ち, 3: 自動拒否）"
+                  minimum: 1
+                  maximum: 3
+                changeType:
+                  type: string
+                  description: "変更種別"
+                description:
+                  type: string
+                  description: "変更内容の説明"
+                rationale:
+                  type: object
+                  description: "判断の根拠"
+                  properties:
+                    metrics:
+                      type: object
+                      description: "判断に使用したメトリクス"
+                      x-kubernetes-preserve-unknown-fields: true
+                    reasoning:
+                      type: string
+                      description: "推論過程の説明"
+                estimatedEnergyCost:
+                  type: number
+                  description: "推定エネルギーコスト"
+                changes:
+                  type: array
+                  description: "提案される変更のリスト"
+                  items:
+                    type: object
+                    properties:
+                      resourceKind:
+                        type: string
+                        description: "変更対象リソースの Kind"
+                      resourceName:
+                        type: string
+                        description: "変更対象リソース名"
+                      field:
+                        type: string
+                        description: "変更対象フィールドパス"
+                      currentValue:
+                        type: string
+                        description: "現在の値"
+                      proposedValue:
+                        type: string
+                        description: "提案する値"
+            status:
+              type: object
+              description: "進化提案の現在の状態"
+              properties:
+                phase:
+                  type: string
+                  description: "提案のフェーズ"
+                  enum:
+                    - Pending
+                    - Approved
+                    - Applied
+                    - Rejected
+                immuneDecision:
+                  type: object
+                  description: "Immune System による評価結果"
+                  properties:
+                    allowed:
+                      type: boolean
+                      description: "許可/拒否の判定"
+                    checkedPolicies:
+                      type: array
+                      description: "チェックされたポリシーのリスト"
+                      items:
+                        type: object
+                        properties:
+                          name:
+                            type: string
+                            description: "ポリシー名"
+                          result:
+                            type: string
+                            description: "評価結果"
+                            enum:
+                              - pass
+                              - fail
+                appliedAt:
+                  type: string
+                  description: "適用時刻（ISO 8601）"
+                  format: date-time
+                  nullable: true
+      subresources:
+        status: {}
+      additionalPrinterColumns:
+        - name: Service
+          type: string
+          jsonPath: .spec.livingServiceRef
+          description: "対象の LivingService"
+        - name: Level
+          type: integer
+          jsonPath: .spec.evolutionLevel
+          description: "進化レベル"
+        - name: Type
+          type: string
+          jsonPath: .spec.changeType
+          description: "変更種別"
+        - name: Phase
+          type: string
+          jsonPath: .status.phase
+          description: "提案のフェーズ"
+        - name: Age
+          type: date
+          jsonPath: .metadata.creationTimestamp
+  scope: Namespaced
+  names:
+    plural: evolutionproposals
+    singular: evolutionproposal
+    kind: EvolutionProposal
+    shortNames:
+      - ep
+      - eprop

@@ -1,0 +1,311 @@
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  name: livingservices.lsaas.io
+spec:
+  group: lsaas.io
+  versions:
+    - name: v1alpha1
+      served: true
+      storage: true
+      schema:
+        openAPIV3Schema:
+          type: object
+          description: "LivingService は LSaaS における管理単位。環境から影響を受け、制約内で進化する生命的サービスエンティティ。"
+          properties:
+            apiVersion:
+              type: string
+            kind:
+              type: string
+            metadata:
+              type: object
+            spec:
+              type: object
+              description: "LivingService の仕様定義"
+              required:
+                - purpose
+                - purposeModel
+                - immune
+                - energy
+                - killSwitch
+              properties:
+                purpose:
+                  type: string
+                  description: "Living Service の目的定義"
+                purposeModel:
+                  type: string
+                  description: "目的の扱い（Fixed: 目的固定 / Plastic: 目的可塑）"
+                  enum:
+                    - Fixed
+                    - Plastic
+                brain:
+                  type: object
+                  description: "Brain 層（認知・意思決定）の設定"
+                  properties:
+                    llmProvider:
+                      type: string
+                      description: "LLM プロバイダー名"
+                    llmModel:
+                      type: string
+                      description: "使用する LLM モデル名"
+                    analysisPromptTemplate:
+                      type: string
+                      description: "分析プロンプトテンプレート名"
+                body:
+                  type: object
+                  description: "Body 層（構造記憶）の設定"
+                  properties:
+                    targetDeployment:
+                      type: string
+                      description: "管理対象の Deployment 名"
+                    targetNamespace:
+                      type: string
+                      description: "管理対象の Namespace"
+                    managedResources:
+                      type: array
+                      description: "管理対象リソースのリスト"
+                      items:
+                        type: object
+                        properties:
+                          kind:
+                            type: string
+                            description: "リソースの Kind"
+                          name:
+                            type: string
+                            description: "リソース名"
+                nervous:
+                  type: object
+                  description: "Nervous System（神経系・観測層）の設定"
+                  properties:
+                    metricsEndpoint:
+                      type: string
+                      description: "Prometheus メトリクスエンドポイント URL"
+                    collectionIntervalSeconds:
+                      type: integer
+                      description: "メトリクス収集間隔（秒）"
+                    alertThresholds:
+                      type: object
+                      description: "アラート閾値の定義"
+                      properties:
+                        cpuPercent:
+                          type: number
+                          description: "CPU 使用率の閾値（%）"
+                        memoryPercent:
+                          type: number
+                          description: "メモリ使用率の閾値（%）"
+                        errorRatePercent:
+                          type: number
+                          description: "エラー率の閾値（%）"
+                        latencyP99Ms:
+                          type: number
+                          description: "P99 レイテンシの閾値（ミリ秒）"
+                immune:
+                  type: object
+                  description: "Immune System（免疫系・制約エンジン）の設定"
+                  required:
+                    - evolutionLevels
+                  properties:
+                    opaEndpoint:
+                      type: string
+                      description: "OPA サーバーのエンドポイント URL"
+                    policyPath:
+                      type: string
+                      description: "OPA ポリシーパス"
+                    evolutionLevels:
+                      type: object
+                      description: "進化レベル制約の定義"
+                      required:
+                        - level1
+                        - level2
+                        - level3
+                      properties:
+                        level1:
+                          type: array
+                          description: "Level 1（自動許可）の変更種別リスト"
+                          items:
+                            type: string
+                        level2:
+                          type: array
+                          description: "Level 2（承認待ち）の変更種別リスト"
+                          items:
+                            type: string
+                        level3:
+                          type: array
+                          description: "Level 3（自動拒否）の変更種別リスト"
+                          items:
+                            type: string
+                energy:
+                  type: object
+                  description: "エネルギー管理（コスト＝生命エネルギー）の設定"
+                  required:
+                    - totalBudget
+                  properties:
+                    totalBudget:
+                      type: number
+                      description: "エネルギー総予算（USD）"
+                    warningThresholdPercent:
+                      type: number
+                      description: "警告閾値（残量パーセント）"
+                    consumptionTracking:
+                      type: object
+                      description: "層別消費コスト設定"
+                      properties:
+                        brainCostPerCall:
+                          type: number
+                          description: "Brain の LLM 呼び出し1回あたりのコスト"
+                        bodyCostPerChange:
+                          type: number
+                          description: "Body の構造変更1回あたりのコスト"
+                        nervousCostPerCollection:
+                          type: number
+                          description: "Nervous System のメトリクス収集1回あたりのコスト"
+                killSwitch:
+                  type: object
+                  description: "安全停止機構（Kill Switch）の設定"
+                  required:
+                    - enabled
+                  properties:
+                    enabled:
+                      type: boolean
+                      description: "Kill Switch の有効/無効"
+                    triggerConditions:
+                      type: array
+                      description: "Kill Switch 発動条件のリスト"
+                      items:
+                        type: string
+                serviceContract:
+                  type: object
+                  description: "Living Service の外部契約（API、イベント、SLO/SLA）"
+                  properties:
+                    api:
+                      type: object
+                      description: "API 契約"
+                      x-kubernetes-preserve-unknown-fields: true
+                    events:
+                      type: object
+                      description: "イベント契約"
+                      x-kubernetes-preserve-unknown-fields: true
+                    slo:
+                      type: object
+                      description: "SLO/SLA 定義"
+                      x-kubernetes-preserve-unknown-fields: true
+                packageRef:
+                  type: string
+                  description: "Living Service Package への参照"
+                serviceLinks:
+                  type: array
+                  description: "Service Link（他の Living Service との接続）のリスト"
+                  items:
+                    type: object
+                    properties:
+                      type:
+                        type: string
+                        description: "接続種別"
+                        enum:
+                          - EventLink
+                          - APILink
+                          - DataShareLink
+                      targetService:
+                        type: string
+                        description: "接続先の Living Service 名"
+                      config:
+                        type: object
+                        description: "接続設定"
+                        x-kubernetes-preserve-unknown-fields: true
+            status:
+              type: object
+              description: "LivingService の現在の状態"
+              properties:
+                phase:
+                  type: string
+                  description: "Living Service の現在のフェーズ"
+                  enum:
+                    - Healthy
+                    - Evolving
+                    - Degraded
+                    - Stopped
+                energy:
+                  type: object
+                  description: "エネルギー消費状況"
+                  properties:
+                    allocated:
+                      type: number
+                      description: "割り当て済みエネルギー"
+                    consumed:
+                      type: number
+                      description: "消費済みエネルギー"
+                    remaining:
+                      type: number
+                      description: "残りエネルギー"
+                    breakdown:
+                      type: object
+                      description: "層別消費内訳"
+                      properties:
+                        brain:
+                          type: number
+                          description: "Brain 層の消費量"
+                        body:
+                          type: number
+                          description: "Body 層の消費量"
+                        nervous:
+                          type: number
+                          description: "Nervous System の消費量"
+                lastEvolutionTime:
+                  type: string
+                  description: "最後の進化実行時刻（ISO 8601）"
+                  format: date-time
+                evolutionCount:
+                  type: integer
+                  description: "進化実行回数"
+                conditions:
+                  type: array
+                  description: "Living Service の状態条件リスト"
+                  items:
+                    type: object
+                    properties:
+                      type:
+                        type: string
+                        description: "条件の種別"
+                      status:
+                        type: string
+                        description: "条件のステータス"
+                      lastTransitionTime:
+                        type: string
+                        description: "最後の遷移時刻"
+                        format: date-time
+                      reason:
+                        type: string
+                        description: "遷移理由"
+                      message:
+                        type: string
+                        description: "詳細メッセージ"
+      subresources:
+        status: {}
+      additionalPrinterColumns:
+        - name: Phase
+          type: string
+          jsonPath: .status.phase
+          description: "Living Service の現在のフェーズ"
+        - name: Purpose
+          type: string
+          jsonPath: .spec.purpose
+          description: "Living Service の目的"
+        - name: Energy Remaining
+          type: number
+          jsonPath: .status.energy.remaining
+          description: "残りエネルギー"
+        - name: Evolutions
+          type: integer
+          jsonPath: .status.evolutionCount
+          description: "進化実行回数"
+        - name: Age
+          type: date
+          jsonPath: .metadata.creationTimestamp
+  scope: Namespaced
+  names:
+    plural: livingservices
+    singular: livingservice
+    kind: LivingService
+    shortNames:
+      - ls
+      - lsvc

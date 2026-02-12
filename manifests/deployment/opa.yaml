@@ -1,0 +1,168 @@
+# LSaaS OPA (Open Policy Agent) Server - Kubernetes Deployment Manifests
+# Requirements: 5.5
+#
+# Includes:
+# - ConfigMap with the Rego policy file
+# - Deployment for OPA server
+# - Service exposing OPA on port 8181
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: lsaas-opa-policy
+  namespace: lsaas-system
+  labels:
+    app.kubernetes.io/name: lsaas
+    app.kubernetes.io/component: opa
+data:
+  evolution.rego: |
+    package lsaas.evolution
+
+    import rego.v1
+
+    # Change type classification sets
+    level1_changes := {"scaleChange", "cacheAdjustment", "retryOptimization", "concurrencyAdjustment"}
+    level2_changes := {"dependencyUpdate", "schemaChange", "minorArchChange"}
+    level3_changes := {"iamExpansion", "dataEgress", "costSpikeChange", "securityBoundaryChange"}
+
+    # Cost envelope check
+    within_cost_envelope if {
+        input.estimated_energy_cost + input.current_consumed <= input.total_budget
+    }
+
+    # Decision: allow (Level 1 auto-approve)
+    default allow := false
+    allow if {
+        input.evolution_level == 1
+        input.change_type in level1_changes
+        within_cost_envelope
+    }
+
+    # Decision: needs_approval (Level 2)
+    default needs_approval := false
+    needs_approval if {
+        input.evolution_level == 2
+        input.change_type in level2_changes
+        within_cost_envelope
+    }
+
+    # Decision: deny (Level 3 or policy violations)
+    default deny := false
+    deny if { input.evolution_level == 3 }
+    deny if { input.change_type in level3_changes }
+    deny if { not within_cost_envelope }
+
+    # Evolution level reclassification
+    default reclassified_level := 0
+    reclassified_level := 3 if {
+        input.change_type in level3_changes
+        input.evolution_level < 3
+    }
+    reclassified_level := 2 if {
+        not input.change_type in level3_changes
+        input.change_type in level2_changes
+        input.evolution_level < 2
+    }
+
+    # Violation details
+    violations contains msg if {
+        not within_cost_envelope
+        msg := sprintf("コスト上限超過: 提案コスト %.2f + 消費済み %.2f > 予算 %.2f", [
+            input.estimated_energy_cost, input.current_consumed, input.total_budget,
+        ])
+    }
+    violations contains msg if {
+        input.change_type in level3_changes
+        msg := sprintf("Level 3 変更種別 '%s' は自動禁止", [input.change_type])
+    }
+    violations contains msg if {
+        input.evolution_level == 3
+        not input.change_type in level3_changes
+        msg := sprintf("進化レベル 3 の提案は自動拒否: change_type='%s'", [input.change_type])
+    }
+
+    # Classify change type to evolution level
+    default change_type_level := 0
+    change_type_level := 1 if { input.change_type in level1_changes }
+    change_type_level := 2 if { input.change_type in level2_changes }
+    change_type_level := 3 if { input.change_type in level3_changes }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: opa
+  namespace: lsaas-system
+  labels:
+    app.kubernetes.io/name: lsaas
+    app.kubernetes.io/component: opa
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: lsaas
+      app.kubernetes.io/component: opa
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: lsaas
+        app.kubernetes.io/component: opa
+    spec:
+      containers:
+        - name: opa
+          image: openpolicyagent/opa:latest
+          args:
+            - "run"
+            - "--server"
+            - "--addr=0.0.0.0:8181"
+            - "--log-level=info"
+            - "/policies/evolution.rego"
+          ports:
+            - name: http
+              containerPort: 8181
+              protocol: TCP
+          volumeMounts:
+            - name: policy
+              mountPath: /policies
+              readOnly: true
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 200m
+              memory: 128Mi
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8181
+            initialDelaySeconds: 5
+            periodSeconds: 15
+          readinessProbe:
+            httpGet:
+              path: /health?bundles
+              port: 8181
+            initialDelaySeconds: 3
+            periodSeconds: 10
+      volumes:
+        - name: policy
+          configMap:
+            name: lsaas-opa-policy
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: opa
+  namespace: lsaas-system
+  labels:
+    app.kubernetes.io/name: lsaas
+    app.kubernetes.io/component: opa
+spec:
+  selector:
+    app.kubernetes.io/name: lsaas
+    app.kubernetes.io/component: opa
+  ports:
+    - name: http
+      port: 8181
+      targetPort: 8181
+      protocol: TCP
+  type: ClusterIP

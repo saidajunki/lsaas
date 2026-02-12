@@ -1,0 +1,110 @@
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  name: evolutionhistories.lsaas.io
+spec:
+  group: lsaas.io
+  versions:
+    - name: v1alpha1
+      served: true
+      storage: true
+      schema:
+        openAPIV3Schema:
+          type: object
+          description: "EvolutionHistory は Living Service の全ての進化履歴を時系列で記録するリソース。"
+          properties:
+            apiVersion:
+              type: string
+            kind:
+              type: string
+            metadata:
+              type: object
+            spec:
+              type: object
+              description: "進化履歴の仕様"
+              required:
+                - livingServiceRef
+              properties:
+                livingServiceRef:
+                  type: string
+                  description: "対象の LivingService リソース名"
+                entries:
+                  type: array
+                  description: "進化履歴エントリのリスト（時系列順）"
+                  items:
+                    type: object
+                    required:
+                      - id
+                      - timestamp
+                      - changeType
+                      - evolutionLevel
+                      - result
+                    properties:
+                      id:
+                        type: string
+                        description: "エントリの一意 ID"
+                      timestamp:
+                        type: string
+                        description: "変更実行時刻（ISO 8601）"
+                        format: date-time
+                      changeType:
+                        type: string
+                        description: "変更種別"
+                      evolutionLevel:
+                        type: integer
+                        description: "進化レベル（1, 2, 3）"
+                        minimum: 1
+                        maximum: 3
+                      proposalRef:
+                        type: string
+                        description: "関連する EvolutionProposal リソース名"
+                      beforeSnapshot:
+                        type: object
+                        description: "変更前の構造状態スナップショット"
+                        x-kubernetes-preserve-unknown-fields: true
+                      afterSnapshot:
+                        type: object
+                        description: "変更後の構造状態スナップショット"
+                        x-kubernetes-preserve-unknown-fields: true
+                      trigger:
+                        type: object
+                        description: "変更のトリガー情報"
+                        properties:
+                          type:
+                            type: string
+                            description: "トリガー種別（metric, manual, schedule 等）"
+                          detail:
+                            type: string
+                            description: "トリガーの詳細"
+                      energyCost:
+                        type: number
+                        description: "変更に消費されたエネルギー"
+                      result:
+                        type: string
+                        description: "変更の結果"
+                        enum:
+                          - success
+                          - failed
+                          - rejected
+      subresources:
+        status: {}
+      additionalPrinterColumns:
+        - name: Service
+          type: string
+          jsonPath: .spec.livingServiceRef
+          description: "対象の LivingService"
+        - name: Entries
+          type: integer
+          jsonPath: .spec.entries
+          description: "履歴エントリ数"
+        - name: Age
+          type: date
+          jsonPath: .metadata.creationTimestamp
+  scope: Namespaced
+  names:
+    plural: evolutionhistories
+    singular: evolutionhistory
+    kind: EvolutionHistory
+    shortNames:
+      - eh
+      - ehist
